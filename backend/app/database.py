@@ -10,6 +10,30 @@ if DATABASE_URL and DATABASE_URL.startswith("postgres://"):
 engine = create_engine(DATABASE_URL, pool_pre_ping=True) if DATABASE_URL else None
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine) if engine else None
 
+# In-memory caches / fallbacks used by routers
+LANDMARKS_CACHE = [
+    {
+        "place_id": "red-fort-delhi",
+        "name": "Red Fort (Lal Qila)",
+        "lat": 28.6562,
+        "lng": 77.2410,
+        "fact": "17th-century Mughal fortress built by Emperor Shah Jahan.",
+        "vibe": "Heritage",
+    },
+    {
+        "place_id": "jama-masjid-delhi",
+        "name": "Jama Masjid",
+        "lat": 28.6507,
+        "lng": 77.2334,
+        "fact": "One of India's largest mosques with panoramic minaret views.",
+        "vibe": "Architecture",
+    },
+]
+
+LIVE_ALERTS: list[dict] = []
+AUDIO_CACHE: dict[str, dict] = {}
+MODERATION_QUEUE: list[dict] = []
+
 
 def check_db_connection() -> bool:
     """Verify the database connection is alive."""
@@ -23,7 +47,7 @@ def check_db_connection() -> bool:
 def get_cached_audio_story(place_id: str) -> Optional[dict]:
     """Return a cached audio story from Supabase, or None if not cached."""
     if not engine:
-        return None
+        return AUDIO_CACHE.get(place_id)
     query = text("""
         SELECT place_id, landmark_name, vibe_tag, story_text
         FROM audio_stories
@@ -45,6 +69,12 @@ def save_audio_story(
 ) -> None:
     """Cache an AI-generated audio story in Supabase (upsert on place_id)."""
     if not engine:
+        AUDIO_CACHE[place_id] = {
+            "place_id": place_id,
+            "landmark_name": landmark_name,
+            "vibe_tag": vibe_tag,
+            "story_text": story_text,
+        }
         return
     query = text("""
         INSERT INTO audio_stories (place_id, landmark_name, vibe_tag, story_text, location)
@@ -81,7 +111,16 @@ def insert_road_alert(
 ) -> Optional[dict]:
     """Insert a new crowd-sourced road alert with PostGIS geography point."""
     if not engine:
-        return None
+        alert = {
+            "id": len(LIVE_ALERTS) + 1,
+            "alert_type": alert_type,
+            "description": description,
+            "upvotes": 1,
+            "lat": lat,
+            "lng": lng,
+        }
+        LIVE_ALERTS.append(alert)
+        return alert
     query = text("""
         INSERT INTO road_alerts (alert_type, description, location)
         VALUES (
@@ -111,7 +150,7 @@ def get_nearby_road_alerts(
 ) -> list[dict]:
     """Fetch road alerts within `radius_meters` (default 2 km), sorted nearest first."""
     if not engine:
-        return []
+        return LIVE_ALERTS
     query = text("""
         SELECT
             id,
@@ -141,21 +180,3 @@ def get_nearby_road_alerts(
             {"lat": lat, "lng": lng, "radius_meters": radius_meters},
         ).mappings().all()
         return [dict(r) for r in rows]
-LANDMARKS_CACHE = [
-    {
-        "place_id": "red-fort-delhi",
-        "name": "Red Fort (Lal Qila)",
-        "lat": 28.6562,
-        "lng": 77.2410,
-        "fact": "17th-century Mughal fortress built by Emperor Shah Jahan.",
-        "vibe": "Heritage",
-    },
-    {
-        "place_id": "jama-masjid-delhi",
-        "name": "Jama Masjid",
-        "lat": 28.6507,
-        "lng": 77.2334,
-        "fact": "One of India's largest mosques with panoramic minaret views.",
-        "vibe": "Architecture",
-    },
-]
