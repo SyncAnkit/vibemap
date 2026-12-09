@@ -2,6 +2,8 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.config import settings
 from app.routers import ar_scanner, audio_guide, commute, itinerary, moderation
+from sqlalchemy import text
+from app.database import check_db_connection, engine
 
 app = FastAPI(
     title=settings.app_name,
@@ -31,3 +33,25 @@ async def health_check():
         "app": settings.app_name,
         "modules": ["itinerary", "commute", "audio_guide", "ar_scanner", "moderation"],
     }
+ 
+@app.get("/health/db")
+def health_db():
+    if not engine:
+        return {
+            "status": "not_configured",
+            "detail": "DATABASE_URL is not set in environment variables.",
+        }
+    try:
+        check_db_connection()
+        with engine.connect() as conn:
+            postgis_version = conn.execute(text("SELECT PostGIS_Version();")).scalar()
+        return {
+            "status": "ok",
+            "database": "connected",
+            "postgis_version": postgis_version,
+        }
+    except Exception as e:
+        return {
+            "status": "error",
+            "detail": str(e),
+        }
