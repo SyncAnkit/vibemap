@@ -1,7 +1,5 @@
-from datetime import datetime, timedelta, timezone
-import uuid
-from fastapi import APIRouter, HTTPException
-from app.database import LIVE_ALERTS
+﻿from fastapi import APIRouter, HTTPException
+from app.database import insert_road_alert, upvote_road_alert
 from app.schemas import (
     CommuteAdviceRequest,
     CommuteAdviceResponse,
@@ -20,20 +18,18 @@ async def get_commute_advice(req: CommuteAdviceRequest):
 
 @router.post("/alerts", response_model=LiveAlertItem)
 async def report_live_alert(alert: LiveAlertCreate):
-    item = {
-        "id": str(uuid.uuid4()),
-        **alert.model_dump(),
-        "upvotes": 1,
-        "expires_at": datetime.now(timezone.utc) + timedelta(hours=3),
-    }
-    LIVE_ALERTS.append(item)
-    return LiveAlertItem(**item)
+    saved = insert_road_alert(
+        alert_type=alert.alert_type,
+        description=alert.description,
+        lat=alert.lat,
+        lng=alert.lng,
+    )
+    return LiveAlertItem(**saved)
 
 
 @router.post("/alerts/{alert_id}/upvote", response_model=LiveAlertItem)
 async def upvote_alert(alert_id: str):
-    for a in LIVE_ALERTS:
-        if a["id"] == alert_id:
-            a["upvotes"] += 1
-            return LiveAlertItem(**a)
-    raise HTTPException(status_code=404, detail="Alert not found")
+    updated = upvote_road_alert(alert_id)
+    if not updated:
+        raise HTTPException(status_code=404, detail="Alert not found")
+    return LiveAlertItem(**updated)

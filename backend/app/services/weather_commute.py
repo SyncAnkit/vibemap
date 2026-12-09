@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+﻿from datetime import datetime, timezone
 import httpx
 from app.config import settings
 from app.database import LIVE_ALERTS, get_nearby_road_alerts
@@ -27,9 +27,9 @@ async def fetch_weather(lat: float, lng: float) -> WeatherSummary:
                 temp_c = float(d["main"]["temp"])
                 rain_prob = 80 if "rain" in condition.lower() else 15
                 advisory = (
-                    "Rain detected—prefer covered metro or cab routes."
+                    "Rain detected - prefer covered metro or cab routes."
                     if rain_prob >= 50
-                    else "Clear conditions—great for walking and outdoor stops."
+                    else "Clear conditions - great for walking and outdoor stops."
                 )
                 return WeatherSummary(
                     condition=condition,
@@ -44,7 +44,7 @@ async def fetch_weather(lat: float, lng: float) -> WeatherSummary:
         condition="Partly Cloudy",
         temp_c=24.5,
         rain_probability=20,
-        advisory="Pleasant weather—walking or metro recommended; watch for minor bazaar traffic.",
+        advisory="Pleasant weather - walking or metro recommended; watch for minor bazaar traffic.",
     )
 
 
