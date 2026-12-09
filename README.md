@@ -1,4 +1,3 @@
-cd D:\ai-smart-travel-companion; $readme = @'
 # VibeMap — AI Smart Travel & City Companion
 
 [![Live Web App](https://img.shields.io/badge/Live%20App-Vercel-000000?style=for-the-badge&logo=vercel)](https://vibemap-brown.vercel.app)
@@ -51,34 +50,30 @@ cd D:\ai-smart-travel-companion; $readme = @'
 |  - audio_stories (2-tier cache)   |
 |  - road_alerts (5 km radius GIS)  |
 +-----------------------------------+
+```
 
-Core Modules
-Geofenced Audio Tour & Stop-and-Ask Voice Q&A (/api/v1/audio-guide)
+---
 
-Automatically triggers narrated monument stories when entering a landmark geofence (or via the Demo: Red Fort simulator on web).
+## Core Modules
 
-Backed by a two-tier cache in Supabase PostGIS to serve repeat landmark queries with low latency.
+1. **Geofenced Audio Tour & Stop-and-Ask Voice Q&A (`/api/v1/audio-guide`)**
+   - Automatically triggers narrated monument stories when entering a landmark geofence (or via the **Demo: Red Fort** simulator on web).
+   - Backed by a two-tier cache in **Supabase PostGIS** to serve repeat landmark queries with low latency.
+2. **Smart Commute & Proximity Road Alerts (`/api/v1/commute`)**
+   - Combines real-time weather conditions with Haversine distance calculations to recommend **Walk**, **Metro Transit**, or **Auto/Cab** options.
+   - Queries **PostGIS** within a **5 km radius** for active crowdsourced alerts (waterlogging, traffic, roadblocks) with live upvote support.
+3. **AR Landmark Scanner (`/api/v1/ar-scanner`)**
+   - Uses device camera feed and compass bearing to identify nearby landmarks and overlay contextual cards.
+4. **Smart Itinerary Builder (`/api/v1/itinerary`)**
+   - Generates time-aware city sightseeing schedules tailored to location and pace.
+5. **Safety & Content Moderation (`/api/v1/moderation`)**
+   - Validates user-submitted alerts and voice queries before persistence.
 
-Smart Commute & Proximity Road Alerts (/api/v1/commute)
+---
 
-Combines real-time weather conditions with Haversine distance calculations to recommend Walk, Metro Transit, or Auto/Cab options.
+## Project Structure
 
-Queries PostGIS within a 5 km radius for active crowdsourced alerts (waterlogging, traffic, roadblocks) with live upvote support.
-
-AR Landmark Scanner (/api/v1/ar-scanner)
-
-Uses device camera feed and compass bearing to identify nearby landmarks and overlay contextual cards.
-
-Smart Itinerary Builder (/api/v1/itinerary)
-
-Generates time-aware city sightseeing schedules tailored to location and pace.
-
-Safety & Content Moderation (/api/v1/moderation)
-
-Validates user-submitted alerts and voice queries before persistence.
-
-Project Structure
-Plaintext
+```text
 ai-smart-travel-companion/
 ├── .github/workflows/
 │   └── build-apk.yml          # Cloud Android APK build pipeline
@@ -99,16 +94,23 @@ ai-smart-travel-companion/
     ├── web/
     │   └── vercel.json        # SPA rewrite configuration for Vercel
     └── pubspec.yaml
-Local Development Setup
-1. Backend (FastAPI)
-Bash
+```
+
+---
+
+## Local Development Setup
+
+### 1. Backend (FastAPI)
+```bash
 cd backend
 python -m venv .venv
 # Windows: .venv\Scripts\activate | macOS/Linux: source .venv/bin/activate
 pip install -r requirements.txt
 uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
-2. Frontend (Flutter Web & Android)
-Bash
+```
+
+### 2. Frontend (Flutter Web & Android)
+```bash
 cd mobile_flutter
 flutter pub get
 
@@ -117,10 +119,11 @@ flutter run -d chrome
 
 # Point to a local FastAPI instance instead:
 flutter run -d chrome --dart-define=API_BASE_URL=http://localhost:8000
-Installing the Android APK
-Open the GitHub Actions tab in this repository.
+```
 
-Select the latest completed Build Android APK run.
+---
 
-Download vibemap-release-apk under Artifacts, extract app-release.apk, and install it on your Android device.
-'@; [System.IO.File]::WriteAllText("$PWD\README.md", $readme, [System.Text.UTF8Encoding]::new($false)); git add README.md; git commit -m "Add comprehensive README with live Vercel, Render, Swagger, and APK links"; git push origin main; if (Get-Command gh -ErrorAction SilentlyContinue) { gh repo edit SyncAnkit/vibemap --description "AI-driven smart travel companion featuring geofenced audio tours, AR landmark scanning, weather-aware commute routing, and Supabase PostGIS spatial alerts." --homepage "https://vibemap-brown.vercel.app" --add-topic "flutter,fastapi,supabase,postgis,python,travel-app,augmented-reality,github-actions,vercel,render" } else { Write-Host "README pushed! Update About manually at https://github.com/SyncAnkit/vibemap (Website: https://vibemap-brown.vercel.app)" }
+## Installing the Android APK
+1. Open the **[GitHub Actions](https://github.com/SyncAnkit/vibemap/actions)** tab in this repository.
+2. Select the latest completed **Build Android APK** run.
+3. Download **`vibemap-release-apk`** under **Artifacts**, extract `app-release.apk`, and install it on your Android device.
