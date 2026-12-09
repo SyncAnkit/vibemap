@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 import httpx
 from app.config import settings
-from app.database import LIVE_ALERTS
+from app.database import LIVE_ALERTS, get_nearby_road_alerts
 from app.schemas import (
     CommuteAdviceRequest,
     CommuteAdviceResponse,
@@ -54,12 +54,22 @@ async def build_commute_advice(req: CommuteAdviceRequest) -> CommuteAdviceRespon
     weather = await fetch_weather(req.origin_lat, req.origin_lng)
 
     now = datetime.now(timezone.utc)
-    nearby = [
-        LiveAlertItem(**a)
-        for a in LIVE_ALERTS
-        if a["expires_at"] > now
-        and haversine_meters(req.origin_lat, req.origin_lng, a["lat"], a["lng"]) <= 5000
-    ]
+    raw_alerts = get_nearby_road_alerts(req.origin_lat, req.origin_lng, radius_meters=5000)
+    if not raw_alerts and LIVE_ALERTS:
+        raw_alerts = [
+            a
+            for a in LIVE_ALERTS
+            if a["expires_at"] > now
+            and haversine_meters(req.origin_lat, req.origin_lng, a["lat"], a["lng"]) <= 5000
+        ]
+
+    nearby: list[LiveAlertItem] = []
+    for a in raw_alerts:
+        try:
+            nearby.append(LiveAlertItem(**a))
+        except Exception:
+            continue
+
     has_waterlogging = any(a.alert_type in ("waterlogging", "rain") for a in nearby)
 
     walk_rec = dist_km <= 1.8 and weather.rain_probability < 50 and not has_waterlogging
