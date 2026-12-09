@@ -141,3 +141,21 @@ def get_nearby_road_alerts(
             {"lat": lat, "lng": lng, "radius_meters": radius_meters},
         ).mappings().all()
         return [dict(r) for r in rows]
+LANDMARKS_CACHE = [
+    {
+        "place_id": "red-fort-delhi",
+        "name": "Red Fort (Lal Qila)",
+        "lat": 28.6562,
+        "lng": 77.2410,
+        "fact": "17th-century Mughal fortress built by Emperor Shah Jahan.",
+        "vibe": "Heritage",
+    },
+    {
+        "place_id": "jama-masjid-delhi",
+        "name": "Jama Masjid",
+        "lat": 28.6507,
+        "lng": 77.2334,
+        "fact": "One of India's largest mosques with panoramic minaret views.",
+        "vibe": "Architecture",
+    },
+]
