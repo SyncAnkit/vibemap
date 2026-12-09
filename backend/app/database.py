@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta, timezone
+﻿from datetime import datetime, timedelta, timezone
 import os
 from typing import Optional
 from sqlalchemy import create_engine, text
@@ -117,4 +117,143 @@ def _normalize_alert_row(row) -> dict:
     item = dict(row)
     item["id"] = str(item["id"])
     exp = item.get("expires_at")
-    if isinstance
+    if isinstance(exp, datetime) and exp.tzinfo is None:
+        item["expires_at"] = exp.replace(tzinfo=timezone.utc)
+    return item
+
+
+def insert_road_alert(
+    alert_type: str,
+    description: str,
+    lat: float,
+    lng: float,
+) -> dict:
+    """Insert a new crowd-sourced road alert with PostGIS geography point."""
+    fallback_alert = {
+        "id": str(len(LIVE_ALERTS) + 1),
+        "lat": lat,
+        "lng": lng,
+        "alert_type": alert_type,
+        "description": description,
+        "upvotes": 1,
+        "expires_at": datetime.now(timezone.utc) + timedelta(hours=3),
+    }
+    if not engine:
+        print("[DB Warning] DATABASE_URL not set; using in-memory LIVE_ALERTS.", flush=True)
+        LIVE_ALERTS.append(fallback_alert)
+        return fallback_alert
+    try:
+        query = text("""
+            INSERT INTO road_alerts (alert_type, description, upvotes, location, created_at)
+            VALUES (
+                :alert_type,
+                :description,
+                1,
+                ST_SetSRID(ST_MakePoint(:lng, :lat), 4326)::geography,
+                NOW()
+            )
+            RETURNING
+                id::text AS id,
+                ST_Y(location::geometry) AS lat,
+                ST_X(location::geometry) AS lng,
+                alert_type,
+                description,
+                upvotes,
+                (created_at + INTERVAL '3 hours') AS expires_at
+        """)
+        with engine.begin() as conn:
+            row = conn.execute(
+                query,
+                {
+                    "alert_type": alert_type,
+                    "description": description,
+                    "lat": lat,
+                    "lng": lng,
+                },
+            ).mappings().first()
+            if row:
+                print(f"[DB Info] Saved road_alert id={row['id']} to Supabase.", flush=True)
+                return _normalize_alert_row(row)
+            return fallback_alert
+    except Exception as e:
+        print(f"[DB Warning] insert_road_alert failed: {e}", flush=True)
+        LIVE_ALERTS.append(fallback_alert)
+        return fallback_alert
+
+
+def get_nearby_road_alerts(
+    lat: float,
+    lng: float,
+    radius_meters: int = 2000,
+) -> list[dict]:
+    """Fetch active road alerts within `radius_meters`, sorted nearest first."""
+    if not engine:
+        return LIVE_ALERTS
+    try:
+        query = text("""
+            SELECT
+                id::text AS id,
+                ST_Y(location::geometry) AS lat,
+                ST_X(location::geometry) AS lng,
+                alert_type,
+                description,
+                upvotes,
+                (created_at + INTERVAL '3 hours') AS expires_at,
+                ROUND(
+                    ST_Distance(
+                        location,
+                        ST_SetSRID(ST_MakePoint(:lng, :lat), 4326)::geography
+                    )::numeric,
+                    1
+                ) AS distance_m
+            FROM road_alerts
+            WHERE ST_DWithin(
+                location,
+                ST_SetSRID(ST_MakePoint(:lng, :lat), 4326)::geography,
+                :radius_meters
+            )
+            AND (created_at + INTERVAL '3 hours') > NOW()
+            ORDER BY distance_m ASC
+            LIMIT 20
+        """)
+        with engine.connect() as conn:
+            rows = conn.execute(
+                query,
+                {"lat": lat, "lng": lng, "radius_meters": radius_meters},
+            ).mappings().all()
+            return [_normalize_alert_row(r) for r in rows]
+    except Exception as e:
+        print(f"[DB Warning] get_nearby_road_alerts failed: {e}", flush=True)
+        return LIVE_ALERTS
+
+
+def upvote_road_alert(alert_id: str) -> Optional[dict]:
+    """Increment upvotes for a road alert in Supabase, with memory fallback."""
+    if engine:
+        try:
+            query = text("""
+                UPDATE road_alerts
+                SET upvotes = upvotes + 1
+                WHERE id::text = :alert_id
+                RETURNING
+                    id::text AS id,
+                    ST_Y(location::geometry) AS lat,
+                    ST_X(location::geometry) AS lng,
+                    alert_type,
+                    description,
+                    upvotes,
+                    (created_at + INTERVAL '3 hours') AS expires_at
+            """)
+            with engine.begin() as conn:
+                row = conn.execute(query, {"alert_id": alert_id}).mappings().first()
+                if row:
+                    print(f"[DB Info] Upvoted road_alert id={alert_id} in Supabase.", flush=True)
+                    return _normalize_alert_row(row)
+        except Exception as e:
+            print(f"[DB Warning] upvote_road_alert failed: {e}", flush=True)
+
+    for alert in LIVE_ALERTS:
+        if str(alert["id"]) == alert_id:
+            alert["upvotes"] += 1
+            return alert
+    return None
