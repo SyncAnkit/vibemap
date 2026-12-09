@@ -31,6 +31,7 @@ LANDMARKS_CACHE = [
 ]
 
 LIVE_ALERTS: list[dict] = []
+CONTENT_REPORTS: list[dict] = []
 AUDIO_CACHE: dict[str, dict] = {}
 MODERATION_QUEUE: list[dict] = []
 
