@@ -1,84 +1,143 @@
-from datetime import datetime, timedelta, timezone
-from typing import Dict, List, Tuple
-import uuid
+import os
+from typing import Optional
+from sqlalchemy import create_engine, text
+from sqlalchemy.orm import sessionmaker
 
-# Lightweight in-memory store with pre-seeded landmarks for instant local execution.
-# Swap these repository functions with asyncpg / Supabase queries using database/schema.sql in production.
+DATABASE_URL = os.getenv("DATABASE_URL")
+if DATABASE_URL and DATABASE_URL.startswith("postgres://"):
+    DATABASE_URL = DATABASE_URL.replace("postgres://", "postgresql://", 1)
 
-LANDMARKS_CACHE: Dict[Tuple[str, str], dict] = {
-    ("poi_red_fort", "History"): {
-        "place_id": "poi_red_fort",
-        "name": "Red Fort (Lal Qila)",
-        "lat": 28.6562,
-        "lng": 77.2410,
-        "geofence_radius": 150,
-        "vibe_tag": "History",
-        "story_text": (
-            "Commissioned by Mughal Emperor Shah Jahan in 1638, the Red Fort served as the ceremonial "
-            "and political heart of Shahjahanabad. Its towering red sandstone walls stretch over two kilometers "
-            "and blend Persian, Timurid, and Indian architectural traditions."
-        ),
-        "audio_url": "https://cdn.example.com/audio/poi_red_fort_history.mp3",
-        "historical_year": "1638",
-        "archival_note": "Originally bordered directly by the Yamuna River before the river shifted east.",
-    },
-    ("poi_jama_masjid", "Architecture"): {
-        "place_id": "poi_jama_masjid",
-        "name": "Jama Masjid",
-        "lat": 28.6507,
-        "lng": 77.2334,
-        "geofence_radius": 120,
-        "vibe_tag": "Architecture",
-        "story_text": (
-            "Completed in 1656 using alternating strips of red sandstone and white marble, Jama Masjid's "
-            "courtyard can hold 25,000 worshippers. Climb the southern minaret for a sweeping view of Old Delhi's rooftops."
-        ),
-        "audio_url": "https://cdn.example.com/audio/poi_jama_masjid_arch.mp3",
-        "historical_year": "1656",
-        "archival_note": "Built by over 5,000 artisans over six years under Shah Jahan.",
-    },
-    ("poi_india_gate", "History"): {
-        "place_id": "poi_india_gate",
-        "name": "India Gate",
-        "lat": 28.6129,
-        "lng": 77.2295,
-        "geofence_radius": 150,
-        "vibe_tag": "History",
-        "story_text": (
-            "Designed by Sir Edwin Lutyens and inaugurated in 1931, this 42-meter triumphal arch honors "
-            "over 70,000 soldiers of the undivided Indian Army who died in World War I."
-        ),
-        "audio_url": "https://cdn.example.com/audio/poi_india_gate_history.mp3",
-        "historical_year": "1931",
-        "archival_note": "Formerly known as the All-India War Memorial at the eastern end of Kartavya Path.",
-    },
-    ("poi_chandni_chai", "Street Food"): {
-        "place_id": "poi_chandni_chai",
-        "name": "Chandni Chowk Heritage Chai Corner",
-        "lat": 28.6506,
-        "lng": 77.2303,
-        "geofence_radius": 80,
-        "vibe_tag": "Street Food",
-        "story_text": (
-            "Tucked along the historic lanes of Chandni Chowk, traditional kulhad chai stalls simmer cardamom, "
-            "crushed ginger, and thick buffalo milk in brass vessels for early-morning traders and walkers."
-        ),
-        "audio_url": "https://cdn.example.com/audio/poi_chandni_chai_food.mp3",
-        "historical_year": "1650s Bazaar",
-        "archival_note": "Chandni Chowk once featured a central water canal reflecting moonlight.",
-    },
-}
+engine = create_engine(DATABASE_URL, pool_pre_ping=True) if DATABASE_URL else None
+SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine) if engine else None
 
-LIVE_ALERTS: List[dict] = [
-    {
-        "id": str(uuid.uuid4()),
-        "lat": 28.6530,
-        "lng": 77.2350,
-        "alert_type": "traffic",
-        "description": "Heavy rickshaw congestion near Chandni Chowk Metro Gate 2.",
-        "upvotes": 4,
-        "expires_at": datetime.now(timezone.utc) + timedelta(hours=2),
-    }
-]
 
-CONTENT_REPORTS: List[dict] = []
+def check_db_connection() -> bool:
+    """Verify the database connection is alive."""
+    if not engine:
+        return False
+    with engine.connect() as conn:
+        conn.execute(text("SELECT 1"))
+    return True
+
+
+def get_cached_audio_story(place_id: str) -> Optional[dict]:
+    """Return a cached audio story from Supabase, or None if not cached."""
+    if not engine:
+        return None
+    query = text("""
+        SELECT place_id, landmark_name, vibe_tag, story_text
+        FROM audio_stories
+        WHERE place_id = :place_id
+        LIMIT 1
+    """)
+    with engine.connect() as conn:
+        row = conn.execute(query, {"place_id": place_id}).mappings().first()
+        return dict(row) if row else None
+
+
+def save_audio_story(
+    place_id: str,
+    landmark_name: str,
+    vibe_tag: str,
+    story_text: str,
+    lat: float,
+    lng: float,
+) -> None:
+    """Cache an AI-generated audio story in Supabase (upsert on place_id)."""
+    if not engine:
+        return
+    query = text("""
+        INSERT INTO audio_stories (place_id, landmark_name, vibe_tag, story_text, location)
+        VALUES (
+            :place_id,
+            :landmark_name,
+            :vibe_tag,
+            :story_text,
+            ST_SetSRID(ST_MakePoint(:lng, :lat), 4326)::geography
+        )
+        ON CONFLICT (place_id) DO UPDATE
+        SET story_text = EXCLUDED.story_text,
+            vibe_tag = EXCLUDED.vibe_tag
+    """)
+    with engine.begin() as conn:
+        conn.execute(
+            query,
+            {
+                "place_id": place_id,
+                "landmark_name": landmark_name,
+                "vibe_tag": vibe_tag,
+                "story_text": story_text,
+                "lat": lat,
+                "lng": lng,
+            },
+        )
+
+
+def insert_road_alert(
+    alert_type: str,
+    description: str,
+    lat: float,
+    lng: float,
+) -> Optional[dict]:
+    """Insert a new crowd-sourced road alert with PostGIS geography point."""
+    if not engine:
+        return None
+    query = text("""
+        INSERT INTO road_alerts (alert_type, description, location)
+        VALUES (
+            :alert_type,
+            :description,
+            ST_SetSRID(ST_MakePoint(:lng, :lat), 4326)::geography
+        )
+        RETURNING id, alert_type, description, upvotes, created_at
+    """)
+    with engine.begin() as conn:
+        row = conn.execute(
+            query,
+            {
+                "alert_type": alert_type,
+                "description": description,
+                "lat": lat,
+                "lng": lng,
+            },
+        ).mappings().first()
+        return dict(row) if row else None
+
+
+def get_nearby_road_alerts(
+    lat: float,
+    lng: float,
+    radius_meters: int = 2000,
+) -> list[dict]:
+    """Fetch road alerts within `radius_meters` (default 2 km), sorted nearest first."""
+    if not engine:
+        return []
+    query = text("""
+        SELECT
+            id,
+            alert_type,
+            description,
+            upvotes,
+            ROUND(
+                ST_Distance(
+                    location,
+                    ST_SetSRID(ST_MakePoint(:lng, :lat), 4326)::geography
+                )::numeric,
+                1
+            ) AS distance_m,
+            created_at
+        FROM road_alerts
+        WHERE ST_DWithin(
+            location,
+            ST_SetSRID(ST_MakePoint(:lng, :lat), 4326)::geography,
+            :radius_meters
+        )
+        ORDER BY distance_m ASC
+        LIMIT 20
+    """)
+    with engine.connect() as conn:
+        rows = conn.execute(
+            query,
+            {"lat": lat, "lng": lng, "radius_meters": radius_meters},
+        ).mappings().all()
+        return [dict(r) for r in rows]
