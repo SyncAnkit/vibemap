@@ -11,8 +11,8 @@ engine = create_engine(DATABASE_URL, pool_pre_ping=True) if DATABASE_URL else No
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine) if engine else None
 
 # In-memory caches / fallbacks used by routers and services
-LANDMARKS_CACHE = [
-    {
+LANDMARKS_CACHE: dict[str, dict] = {
+    "red-fort-delhi": {
         "place_id": "red-fort-delhi",
         "name": "Red Fort (Lal Qila)",
         "lat": 28.6562,
@@ -20,7 +20,7 @@ LANDMARKS_CACHE = [
         "fact": "17th-century Mughal fortress built by Emperor Shah Jahan.",
         "vibe": "Heritage",
     },
-    {
+    "jama-masjid-delhi": {
         "place_id": "jama-masjid-delhi",
         "name": "Jama Masjid",
         "lat": 28.6507,
@@ -28,7 +28,7 @@ LANDMARKS_CACHE = [
         "fact": "One of India's largest mosques with panoramic minaret views.",
         "vibe": "Architecture",
     },
-]
+}
 
 LIVE_ALERTS: list[dict] = []
 CONTENT_REPORTS: list[dict] = []
