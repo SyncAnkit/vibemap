@@ -225,18 +225,23 @@ def upvote_road_alert(alert_id: str) -> Optional[dict]:
     if engine:
         try:
             query = text("""
-                UPDATE road_alerts
-                SET upvotes = upvotes + 1
-                WHERE id::text = :alert_id
-                RETURNING
-                    id::text AS id,
-                    ST_Y(location::geometry) AS lat,
-                    ST_X(location::geometry) AS lng,
-                    alert_type,
-                    description,
-                    upvotes,
-                    (created_at + INTERVAL '3 hours') AS expires_at
-            """)
+            INSERT INTO road_alerts (alert_type, description, upvotes, location, created_at)
+            VALUES (
+                :alert_type,
+                :description,
+                1,
+                ST_SetSRID(ST_MakePoint(:lng, :lat), 4326)::geography,
+                NOW()
+            )
+            RETURNING
+                id::text AS id,
+                ST_Y(location::geometry) AS lat,
+                ST_X(location::geometry) AS lng,
+                alert_type,
+                description,
+                upvotes,
+                (created_at + INTERVAL '3 hours') AS expires_at
+        """)
             with engine.begin() as conn:
                 row = conn.execute(query, {"alert_id": alert_id}).mappings().first()
                 if row:
